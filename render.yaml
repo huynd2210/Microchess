@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: microchess-exact-proof
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter # 512 MB RAM is plenty with ORACLE_LOW_RAM=1 (~25 MB RSS); requires a 2 GB disk for TB6+DTD6 (1.40 GiB)
+    healthCheckPath: /healthz
+    disk:
+      name: microchess-tb
+      mountPath: /data/tb
+      sizeGB: 2
+    envVars:
+      - key: TB_DIR
+        value: /data/tb
+      - key: ORACLE_LOW_RAM
+        value: "1"
+      - key: TB_BASE_URL
+        sync: false # Set to public base URL hosting microchess_tb6.bin(.gz) & microchess_dtd6.bin(.gz) (e.g. Cloudflare R2 / S3 / Hugging Face)
