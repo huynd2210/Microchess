@@ -13,7 +13,8 @@ COPY --from=builder /build/oracle /app/web/oracle
 COPY web/server.py web/start_render.sh /app/web/
 COPY web/static /app/web/static
 COPY exact_proofs /app/exact_proofs
-RUN chmod +x /app/web/oracle /app/web/start_render.sh && mkdir -p /app/tb
+COPY tb /app/tb
+RUN chmod +x /app/web/oracle /app/web/start_render.sh
 
 ENV PORT=8080
 ENV TB_DIR=/app/tb

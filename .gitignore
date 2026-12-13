@@ -3,5 +3,5 @@ __pycache__/
 *.exe
 solver/oracle
 web/oracle
-tb/*.bin
 tb/*.gz
+tb/*.bin

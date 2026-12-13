@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Solving 4×5 Microchess — Visual Guide to the Algorithms &amp; Bit-Packing</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --surface: #121826;
+    --surface-2: #192233;
+    --border: #2a3750;
+    --text: #e6edf7;
+    --muted: #93a4bf;
+    --cyan: #38bdf8;
+    --cyan-bg: rgba(56, 189, 248, 0.14);
+    --green: #10b981;
+    --green-bg: rgba(16, 185, 129, 0.16);
+    --red: #f43f5e;
+    --red-bg: rgba(244, 63, 94, 0.16);
+    --amber: #f59e0b;
+    --amber-bg: rgba(245, 158, 11, 0.16);
+    --purple: #a78bfa;
+    --purple-bg: rgba(167, 139, 250, 0.16);
+    --pink: #ec4899;
+    --sq-light: #e5d2b3;
+    --sq-dark: #a67c52;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.55;
+    font-size: 15px;
+  }
+
+  .page {
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: 32px 20px 80px;
+  }
+
+  .hero {
+    border: 1px solid var(--border);
+    background: radial-gradient(circle at top right, rgba(56,189,248,0.13), transparent 55%),
+                radial-gradient(circle at bottom left, rgba(167,139,250,0.10), transparent 50%),
+                var(--surface);
+    border-radius: 16px;
+    padding: 28px 30px;
+    margin-bottom: 24px;
+  }
+  .kicker {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    background: var(--cyan-bg);
+    border: 1px solid rgba(56,189,248,0.3);
+    padding: 3px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  h1 { margin: 0 0 8px; font-size: clamp(1.65rem, 3vw, 2.2rem); line-height: 1.18; letter-spacing: -0.02em; }
+  .subtitle { margin: 0; color: var(--muted); font-size: 0.98rem; max-width: 740px; }
+
+  .toc { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 28px; }
+  .toc a {
+    text-decoration: none;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+  .toc a:hover { color: var(--text); border-color: var(--cyan); background: var(--surface-2); }
+
+  section { margin-bottom: 44px; }
+  h2 {
+    font-size: 1.32rem;
+    margin: 0 0 12px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sec-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 7px;
+    background: var(--cyan-bg); color: var(--cyan);
+    font-family: var(--mono); font-size: 0.84rem; font-weight: 800;
+  }
+  h3 { font-size: 0.96rem; margin: 16px 0 8px; color: #dbeafe; }
+  p { margin: 0 0 10px; color: #cfd9e8; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin: 12px 0 16px;
+  }
+  .card-hdr {
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    font-size: 0.68rem; font-weight: 800; padding: 2px 8px;
+    border-radius: 5px; font-family: var(--mono);
+  }
+  .b-draw   { background: var(--green-bg); color: #34d399; }
+  .b-loss   { background: var(--red-bg); color: #fb7185; }
+  .b-cyan   { background: var(--cyan-bg); color: #7dd3fc; }
+  .b-amber  { background: var(--amber-bg); color: #fbbf24; }
+  .b-purple { background: var(--purple-bg); color: #c4b5fd; }
+
+  .svg-box {
+    width: 100%;
+    background: #0d1320;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    overflow-x: auto;
+  }
+  .svg-box svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 780px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* Preset buttons */
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .preset-btn {
+    background: var(--surface-2); color: var(--muted);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 5px 11px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
+  }
+  .preset-btn.active { background: var(--cyan); color: #08121e; border-color: var(--cyan); }
+
+  /* Worked Board + Bit Anatomy Grid */
+  .worked-top {
+    display: grid;
+    grid-template-columns: 210px 1fr;
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 740px) { .worked-top { grid-template-columns: 1fr; } }
+
+  .ex-board {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    aspect-ratio: 4 / 5;
+    width: 205px;
+    margin: 0 auto;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 2px solid var(--border);
+  }
+  .ex-sq {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 1.05rem; font-family: var(--mono);
+  }
+  .ex-sq.light { background: var(--sq-light); }
+  .ex-sq.dark  { background: var(--sq-dark); }
+  .ex-sq .sq-n {
+    position: absolute; top: 1px; left: 3px;
+    font-size: 0.58rem; font-weight: 800; opacity: 0.75;
+  }
+  .ex-sq.light .sq-n { color: #5b3c21; }
+  .ex-sq.dark  .sq-n { color: #f6e7cf; }
+  .ex-sq .occ-idx {
+    position: absolute; bottom: 1px; right: 2px;
+    font-size: 0.56rem; font-weight: 900;
+    background: rgba(11,15,23,0.86); color: #7dd3fc;
+    padding: 0 3px; border-radius: 3px;
+    z-index: 4;
+  }
+  .ex-sq .occ-idx.is-k { background: #064e3b; color: #6ee7b7; }
+  .ex-piece {
+    width: 72%;
+    height: 72%;
+    z-index: 2;
+    pointer-events: none;
+    filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.4));
+  }
+
+  /* Actual Individual Bit Cells */
+  .bit-strip-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bit-group {
+    background: #0d1320;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 10px 12px;
+  }
+  .bit-group-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .bg-title { font-weight: 800; font-size: 0.84rem; }
+  .bg-range { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+
+  .bits-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: flex-end;
+  }
+  .bit-chunk {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    margin-right: 6px;
+  }
+  .bit-chunk:last-child { margin-right: 0; }
+  .bit-cells { display: flex; gap: 2px; }
+  .bcell {
+    width: 22px; height: 26px;
+    border-radius: 4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: var(--mono); font-weight: 900; font-size: 0.85rem;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .bcell .bi {
+    position: absolute; top: -13px;
+    font-size: 0.56rem; font-weight: 700; color: var(--muted);
+  }
+  .bcell.v1-cyan   { background: #0369a1; color: #e0f2fe; border-color: #38bdf8; }
+  .bcell.v0-cyan   { background: #102033; color: #4c6684; }
+  .bcell.v1-green  { background: #047857; color: #d1fae5; border-color: #34d399; }
+  .bcell.v0-green  { background: #0e2420; color: #436c62; }
+  .bcell.v1-purple { background: #6d28d9; color: #f3e8ff; border-color: #a78bfa; }
+  .bcell.v0-purple { background: #1e1633; color: #675888; }
+  .bcell.v1-amber  { background: #b45309; color: #fef3c7; border-color: #fbbf24; }
+  .bcell.v0-amber  { background: #261c10; color: #6d583d; }
+  .bcell.v1-red    { background: #be123c; color: #ffe4e6; border-color: #fb7185; }
+  .bcell.v0-red    { background: #26121a; color: #6e4552; }
+  .bcell.v1-pink   { background: #9d174d; color: #fce7f3; border-color: #f472b6; }
+  .bcell.v0-slate  { background: #172031; color: #4a5b75; }
+  .bcell.toggle    { cursor: pointer; }
+  .bcell.toggle:hover { filter: brightness(1.25); }
+
+  /* Single Unbroken 53-Bit Horizontal Line */
+  .full53-box {
+    background: #0d1320;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 12px 10px;
+    margin-bottom: 14px;
+    overflow-x: auto;
+  }
+  .full53-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 930px;
+  }
+  .f53-sec {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .f53-bits {
+    display: flex;
+    gap: 1.5px;
+    padding-top: 13px;
+  }
+  .b53 {
+    width: 15.8px;
+    height: 24px;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-weight: 900;
+    font-size: 0.76rem;
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.1);
+    cursor: default;
+  }
+  .b53 .bi {
+    position: absolute;
+    top: -13px;
+    font-size: 0.5rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .b53.toggle { cursor: pointer; }
+  .b53.toggle:hover { filter: brightness(1.28); }
+  .b53:hover { outline: 1.5px solid #f8fafc; z-index: 5; }
+  .b53.v1-cyan   { background: #0369a1; color: #e0f2fe; border-color: #38bdf8; }
+  .b53.v0-cyan   { background: #102033; color: #4c6684; }
+  .b53.v1-green  { background: #047857; color: #d1fae5; border-color: #34d399; }
+  .b53.v0-green  { background: #0e2420; color: #436c62; }
+  .b53.v1-purple { background: #6d28d9; color: #f3e8ff; border-color: #a78bfa; }
+  .b53.v0-purple { background: #1e1633; color: #675888; }
+  .b53.v1-amber  { background: #b45309; color: #fef3c7; border-color: #fbbf24; }
+  .b53.v0-amber  { background: #261c10; color: #6d583d; }
+  .b53.v0-slate  { background: #172031; color: #4a5b75; }
+  .b53.gap-r     { margin-right: 3px; }
+  .f53-bracket {
+    margin-top: 5px;
+    border-top: 2px solid currentColor;
+    padding-top: 3px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.64rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .f53-hover {
+    margin-top: 8px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    color: #cbd5e1;
+  }
+
+  .chunk-lbl {
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.2;
+    max-width: 82px;
+  }
+  .chunk-lbl strong { color: var(--text); display: block; }
+
+  /* Occupied strip for King Pair explanation */
+  .occ-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 8px 0;
+  }
+  .occ-pill {
+    display: flex; flex-direction: column; align-items: center;
+    min-width: 44px; padding: 5px 6px; border-radius: 7px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 0.72rem;
+  }
+  .occ-pill.k-us   { background: #064e3b; border-color: #10b981; color: #d1fae5; }
+  .occ-pill.k-them { background: #881337; border-color: #f43f5e; color: #ffe4e6; }
+  .occ-pill .op-i  { font-size: 0.62rem; color: var(--muted); }
+  .occ-pill.k-us .op-i, .occ-pill.k-them .op-i { color: inherit; opacity: 0.85; }
+
+  .formula-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: #e0f2fe;
+    margin-top: 8px;
+  }
+
+  /* Byte Spectrum */
+  .byte-bar {
+    display: grid;
+    grid-template-columns: 2.6fr 2.6fr 0.8fr 0.8fr 0.9fr 0.9fr;
+    border-radius: 8px; overflow: hidden; border: 1px solid var(--border); margin: 10px 0;
+  }
+  .byte-seg { padding: 9px 5px; text-align: center; border-right: 1px solid rgba(11,15,23,0.75); font-size: 0.74rem; }
+  .byte-seg:last-child { border-right: none; }
+  .byte-seg .b-range { font-family: var(--mono); font-weight: 800; display: block; font-size: 0.76rem; }
+  .c-cyan   { background: #0c4a6e; color: #e0f2fe; }
+  .c-green  { background: #064e3b; color: #d1fae5; }
+  .c-amber  { background: #78350f; color: #fef3c7; }
+  .c-red    { background: #881337; color: #ffe4e6; }
+  .c-pink   { background: #831843; color: #fce7f3; }
+  .c-slate  { background: #1e293b; color: #94a3b8; }
+
+  /* Symmetry mini boards */
+  .sym-grid { display: grid; grid-template-columns: repeat(4, 26px); gap: 3px; justify-content: center; }
+  .sym-cell {
+    width: 26px; height: 26px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: 0.66rem; font-weight: 800;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .sym-cell.hi-a { background: #0c4a6e; color: #e0f2fe; border-color: var(--cyan); }
+  .sym-cell.hi-b { background: #78350f; color: #fef3c7; border-color: var(--amber); }
+
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 0.86rem; }
+  th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { background: var(--surface-2); color: #cbd5e1; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  .footer {
+    margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--border);
+    color: var(--muted); font-size: 0.8rem;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <span class="kicker">Visual Algorithms &amp; Methods Guide</span>
+    <h1>How We Solved 4×5 Microchess: Meet-in-the-Middle Search, Retrograde &amp; Exact Bit-Packing</h1>
+    <p class="subtitle">
+      Pure algorithms, worked bit-level examples, and visual proofs — how bottom-up endgame enumeration meets top-down cyclic proof-number search at the 6-piece boundary.
+    </p>
+  </header>
+
+  <nav class="toc">
+    <a href="#meet">1. Meet-in-the-Middle</a>
+    <a href="#bits">2. Live 53-Bit Encoding (Worked Example)</a>
+    <a href="#retro">3. Retrograde + Popcount Compression</a>
+    <a href="#cyclic">4. Cyclic AO* &amp; Cache-Line Packing</a>
+    <a href="#upgrade">5. Weak → Exact &amp; Optimality</a>
+  </nav>
+
+  <!-- 1. MEET IN THE MIDDLE -->
+  <section id="meet">
+    <h2><span class="sec-num">1</span> The Core Strategy: Meet in the Middle</h2>
+    <div class="card">
+      <div class="card-hdr">
+        <span>Why Two Opposite Algorithms Beat Either One Alone</span>
+        <span class="badge b-cyan">10 pieces ──▶ 6-piece handoff ──▶ 2 pieces</span>
+      </div>
+      <div class="svg-box">
+        <svg viewBox="0 0 880 250" width="880" height="250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+          <defs>
+            <marker id="mc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+            <marker id="mg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#10b981"/></marker>
+          </defs>
+          <rect x="18" y="12" width="844" height="94" rx="12" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="36" y="38" fill="#7dd3fc" font-size="13.5" font-weight="800">TOP-DOWN: CYCLIC AO* (7 – 10 pieces)</text>
+          <text x="36" y="61" fill="#e6edf7" font-size="12.5">Explores only reachable states along an optimal strategy (pruning irrelevant moves).</text>
+          <text x="36" y="83" fill="#93a4bf" font-size="12">Avoids the multi-billion-state explosion of 7–10 pieces; stops the instant captures reach ≤6 pieces.</text>
+
+          <line x1="18" y1="126" x2="862" y2="126" stroke="#f59e0b" stroke-width="2" stroke-dasharray="7,5"/>
+          <rect x="290" y="112" width="300" height="28" rx="14" fill="#78350f" stroke="#f59e0b" stroke-width="1.5"/>
+          <text x="440" y="130" fill="#fef3c7" font-size="12" font-weight="800" text-anchor="middle">6-PIECE BOUNDARY (O(1) Handoff)</text>
+          <line x1="180" y1="106" x2="180" y2="122" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#mc)"/>
+          <line x1="700" y1="146" x2="700" y2="130" stroke="#10b981" stroke-width="2.5" marker-end="url(#mg)"/>
+
+          <rect x="18" y="146" width="844" height="92" rx="12" fill="rgba(16,185,129,0.08)" stroke="#10b981" stroke-width="1.6"/>
+          <text x="36" y="172" fill="#34d399" font-size="13.5" font-weight="800">BOTTOM-UP: EXHAUSTIVE RETROGRADE (2 – 6 pieces)</text>
+          <text x="36" y="195" fill="#e6edf7" font-size="12.5">Works backward from checkmate &amp; stalemate across ALL 578.9M legal ≤6-piece positions once.</text>
+          <text x="36" y="217" fill="#93a4bf" font-size="12">Eliminates 40-ply endgame search &amp; huge king-wandering cycles; yields exact shortest M&lt;n&gt; and minimax D&lt;n&gt;.</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. WORKED 53-BIT ENCODING -->
+  <section id="bits">
+    <h2><span class="sec-num">2</span> Symmetry &amp; Exact 53-Bit Packing (Real Bits, Worked Example)</h2>
+
+    <!-- Visual Symmetries -->
+    <div class="two-col" style="margin-bottom:14px;">
+      <div class="card" style="margin:0">
+        <div class="card-hdr"><span>180° Perspective Flip (Turn-Free)</span><span class="badge b-cyan">2× cut</span></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:16px;">
+          <div class="sym-grid" id="symOrig"></div>
+          <div style="text-align:center;font-family:var(--mono);font-size:0.74rem;color:var(--cyan);"><strong>s → 19 − s</strong><br/>swap colors<br/>⇄</div>
+          <div class="sym-grid" id="symRot"></div>
+        </div>
+      </div>
+      <div class="card" style="margin:0">
+        <div class="card-hdr"><span>Horizontal Mirror (When No Castling)</span><span class="badge b-amber">2× cut</span></div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:16px;">
+          <div class="sym-grid" id="symMirA"></div>
+          <div style="text-align:center;font-family:var(--mono);font-size:0.74rem;color:var(--amber);"><strong>s → s XOR 3</strong><br/>keep min key<br/>⇄</div>
+          <div class="sym-grid" id="symMirB"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Worked 53-Bit Example -->
+    <div class="card">
+      <div class="card-hdr">
+        <span>Every Single Bit Drawn Live (53 Bits = Zero Collisions)</span>
+        <div class="presets" id="presetBar">
+          <button class="preset-btn active" data-preset="start">Ex 1: Start (10 pcs, castle)</button>
+          <button class="preset-btn" data-preset="mid">Ex 2: Midgame (6 pcs)</button>
+          <button class="preset-btn" data-preset="end">Ex 3: Endgame (4 pcs)</button>
+        </div>
+      </div>
+
+      <!-- ONE SINGLE UNBROKEN 53-BIT LINE (MSB 52 -> LSB 0) -->
+      <div class="full53-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-family:var(--mono);font-size:0.7rem;color:var(--muted);">
+          <span><strong>ONE UNBROKEN 53-BIT INTEGER</strong> (Bit 52 MSB ◀────────────────────────────▶ Bit 0 LSB)</span>
+          <span id="hexOut" style="color:var(--cyan);font-weight:800;"></span>
+        </div>
+        <div class="full53-row" id="full53Row"></div>
+        <div class="f53-hover" id="full53Hover">Hover any bit above to see exactly what it encodes · Click bits 52 or 51 to toggle castling rights!</div>
+      </div>
+
+      <div class="worked-top">
+        <div>
+          <div class="ex-board" id="exBoard"></div>
+          <div style="text-align:center;font-size:0.72rem;color:var(--muted);margin-top:6px;">
+            Top-left = square <code>0..19</code> · Bottom-right = occupied index <code>#0..#(n-1)</code>
+          </div>
+        </div>
+
+        <div class="bit-strip-wrap">
+          <!-- ORDERED KING-PAIR RANK (EXPLAINED VISUALLY!) -->
+          <div class="bit-group">
+            <div class="bit-group-top">
+              <span class="bg-title" style="color:#34d399;">Zoom-In: What Is "Ordered King-Pair Rank"? (Bits 26..20 · 7 bits instead of 10!)</span>
+            </div>
+            <p style="font-size:0.84rem;margin-bottom:8px;">
+              Storing two king squares (<code>0..19</code> each) takes <code>5 + 5 = 10 bits</code>.
+              <strong>The trick:</strong> Bits <code>19..0</code> <em>already</em> tell us which <em>n</em> squares have pieces — so we only name <em>which 2 of those n occupied slots</em> hold Our King and Their King:
+            </p>
+            <div class="occ-strip" id="occStrip"></div>
+            <div class="formula-box" id="kingFormula"></div>
+          </div>
+
+          <!-- NON-KING PIECE TAGS LEGEND -->
+          <div class="bit-group">
+            <div class="bit-group-top">
+              <span class="bg-title" style="color:#c4b5fd;">Zoom-In: Non-King 3-Bit Piece Tags (Bits 50..27 · 000..011 = Us P/N/B/R · 100..111 = Them P/N/B/R)</span>
+            </div>
+            <div class="occ-strip" id="pieceLegend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. RETROGRADE & POPCOUNT -->
+  <section id="retro">
+    <h2><span class="sec-num">3</span> Bottom-Up Retrograde &amp; Popcount Rank Compression</h2>
+
+    <div class="card">
+      <div class="card-hdr">
+        <span>Distance-Bucketed Bellman Wavefront + 1-Byte Parity Encoding</span>
+        <span class="badge b-draw">Sweeps (total pieces, total pawns) bottom-up</span>
+      </div>
+      <div class="svg-box">
+        <svg viewBox="0 0 860 165" width="860" height="165" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+          <defs><marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker></defs>
+          <rect x="12" y="18" width="180" height="128" rx="10" fill="#881337" stroke="#f43f5e" stroke-width="1.6"/>
+          <text x="102" y="42" fill="#ffe4e6" font-size="12.5" font-weight="800" text-anchor="middle">1. Seed Bucket 0</text>
+          <text x="102" y="66" fill="#fecdd3" font-size="11.5" text-anchor="middle">Checkmates → LOSS(0)</text>
+          <text x="102" y="88" fill="#fecdd3" font-size="11.5" text-anchor="middle">Captures/promos read</text>
+          <text x="102" y="105" fill="#fecdd3" font-size="11.5" text-anchor="middle">already-solved slices</text>
+          <text x="102" y="128" fill="#fda4af" font-size="10.5" text-anchor="middle">Store safe-move count</text>
+
+          <line x1="192" y1="82" x2="226" y2="82" stroke="#38bdf8" stroke-width="2" marker-end="url(#ab)"/>
+
+          <rect x="230" y="18" width="200" height="128" rx="10" fill="#064e3b" stroke="#10b981" stroke-width="1.6"/>
+          <text x="330" y="42" fill="#d1fae5" font-size="12.5" font-weight="800" text-anchor="middle">2. Un-Move LOSS(d)</text>
+          <text x="330" y="72" fill="#a7f3d0" font-size="11.5" text-anchor="middle">Every predecessor that</text>
+          <text x="330" y="90" fill="#a7f3d0" font-size="11.5" text-anchor="middle">can reach a LOSS(d)</text>
+          <text x="330" y="118" fill="#6ee7b7" font-size="12" font-weight="800" text-anchor="middle">→ WIN(d + 1)!</text>
+
+          <line x1="430" y1="82" x2="464" y2="82" stroke="#38bdf8" stroke-width="2" marker-end="url(#ab)"/>
+
+          <rect x="468" y="18" width="206" height="128" rx="10" fill="#1e3a8a" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="571" y="42" fill="#dbeafe" font-size="12.5" font-weight="800" text-anchor="middle">3. Un-Move WIN(d+1)</text>
+          <text x="571" y="70" fill="#bfdbfe" font-size="11.5" text-anchor="middle">Decrement parent's</text>
+          <text x="571" y="88" fill="#bfdbfe" font-size="11.5" text-anchor="middle">remaining safe moves.</text>
+          <text x="571" y="118" fill="#7dd3fc" font-size="12" font-weight="800" text-anchor="middle">Counter == 0 → LOSS(d+2)!</text>
+
+          <line x1="674" y1="82" x2="708" y2="82" stroke="#38bdf8" stroke-width="2" marker-end="url(#ab)"/>
+
+          <rect x="712" y="18" width="136" height="128" rx="10" fill="#78350f" stroke="#f59e0b" stroke-width="1.6"/>
+          <text x="780" y="52" fill="#fef3c7" font-size="12.5" font-weight="800" text-anchor="middle">4. Unreached</text>
+          <text x="780" y="80" fill="#fde68a" font-size="11.5" text-anchor="middle">Never proved</text>
+          <text x="780" y="98" fill="#fde68a" font-size="11.5" text-anchor="middle">WIN or LOSS</text>
+          <text x="780" y="126" fill="#fbbf24" font-size="12.5" font-weight="800" text-anchor="middle">= DRAW</text>
+        </svg>
+      </div>
+
+      <div class="byte-bar">
+        <div class="byte-seg c-red"><span class="b-range">0, 2, 4 .. 250</span>Even → LOSS in <em>v</em> plies</div>
+        <div class="byte-seg c-green"><span class="b-range">1, 3, 5 .. 251</span>Odd → WIN in <em>v</em> plies</div>
+        <div class="byte-seg c-pink"><span class="b-range">252</span>LOSS ≥252</div>
+        <div class="byte-seg c-cyan"><span class="b-range">253</span>WIN ≥253</div>
+        <div class="byte-seg c-amber"><span class="b-range">254</span>DRAW</div>
+        <div class="byte-seg c-slate"><span class="b-range">255</span>ILLEGAL</div>
+      </div>
+    </div>
+
+    <!-- WORKED POPCOUNT RANK VISUAL -->
+    <div class="card">
+      <div class="card-hdr">
+        <span>What Is "Popcount Rank Indexing"? (Worked 16-Bit Example)</span>
+        <span class="badge b-purple">Stores 20% sparse draws in 3.5× less RAM · O(1) lookup</span>
+      </div>
+      <p style="font-size:0.88rem;">
+        A second retrograde pass computes coupled minimax draw distances (<strong>D_min</strong> = forcing stalemate/bare kings, <strong>D_max</strong> = delaying; unreached = <code>D∞</code>). Since only ~20% of tablebase slots are draws, storing 2 bytes for every slot wastes 80% space. Instead, we pack a <strong>1-bit Draw Mask</strong> + <strong>Prior-Block Count</strong>. Click any <code>1</code> bit below to watch the rank math live:
+      </p>
+      <div class="bit-group" style="margin-top:8px;">
+        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="background:#78350f;border:1px solid #f59e0b;border-radius:8px;padding:7px 12px;font-family:var(--mono);font-size:0.8rem;color:#fef3c7;">
+            Prior blocks total = <strong>100</strong> draws
+          </div>
+          <div style="font-family:var(--mono);font-size:0.9rem;color:var(--muted);">+</div>
+          <div class="bits-row" id="popBits" style="padding-top:12px;"></div>
+        </div>
+        <div class="formula-box" id="popFormula"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. CYCLIC AO* -->
+  <section id="cyclic">
+    <h2><span class="sec-num">4</span> Top-Down Cyclic AO* (Proof-Number Search With Cycles)</h2>
+    <p>
+      Instead of solving WIN/DRAW/LOSS at once, we ask two binary questions: <strong>Can Side A avoid losing forever?</strong> and <strong>Can Side B avoid losing forever?</strong> Both true ⇒ <strong>Draw</strong>; either refuted ⇒ <strong>Forced Checkmate</strong>. Each question is solved by Proof-Number Search (always expanding the easiest remaining branch) with <strong>three crucial modifications for cyclic chess graphs</strong>:
+    </p>
+
+    <!-- Diamond DAG Visual + 1+eps -->
+    <div class="two-col" style="margin-bottom:14px;">
+      <div class="card" style="margin:0">
+        <div class="card-hdr"><span>Fix 1 · Sub-Additive DAG Aggregation</span><span class="badge b-cyan">Fixes Transposition Double-Counting</span></div>
+        <p style="font-size:0.84rem;margin-bottom:8px;">
+          <strong>What are we counting?</strong> Each node stores a <em>Proof Number</em> = estimated number of unsolved leaf positions we must solve to prove it. At an <strong>AND node</strong> (opponent's turn — we must answer <em>all</em> their moves), a tree adds children together.
+        </p>
+        <div class="svg-box">
+          <svg viewBox="0 0 400 185" width="400" height="185" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+            <defs><marker id="ad" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#93a4bf"/></marker></defs>
+            <circle cx="200" cy="24" r="17" fill="#1e3a8a" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="200" y="28" fill="#e0f2fe" font-size="10.5" font-weight="800" text-anchor="middle">AND</text>
+            <circle cx="110" cy="78" r="18" fill="#192233" stroke="#93a4bf" stroke-width="1.5"/>
+            <text x="110" y="82" fill="#e6edf7" font-size="10" font-weight="800" text-anchor="middle">100</text>
+            <circle cx="290" cy="78" r="18" fill="#192233" stroke="#93a4bf" stroke-width="1.5"/>
+            <text x="290" y="82" fill="#e6edf7" font-size="10" font-weight="800" text-anchor="middle">100</text>
+            <rect x="118" y="120" width="164" height="34" rx="8" fill="#3b0764" stroke="#a78bfa" stroke-width="1.6"/>
+            <text x="200" y="136" fill="#f3e8ff" font-size="10.5" font-weight="800" text-anchor="middle">Same Shared Position</text>
+            <text x="200" y="149" fill="#c4b5fd" font-size="9.5" text-anchor="middle">(100 leaves — solve ONCE!)</text>
+            <line x1="184" y1="34" x2="128" y2="66" stroke="#93a4bf" stroke-width="1.8" marker-end="url(#ad)"/>
+            <line x1="216" y1="34" x2="272" y2="66" stroke="#93a4bf" stroke-width="1.8" marker-end="url(#ad)"/>
+            <line x1="124" y1="92" x2="168" y2="119" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#ad)"/>
+            <line x1="276" y1="92" x2="232" y2="119" stroke="#a78bfa" stroke-width="1.8" marker-end="url(#ad)"/>
+            <text x="200" y="175" fill="#fb7185" font-size="10.8" font-weight="700" text-anchor="middle">Sum: 100+100 = 200 (counted twice!) · max+(k−1) = 101 ✓</text>
+          </svg>
+        </div>
+        <p style="font-size:0.82rem;color:var(--muted);margin:8px 0 0;">
+          <strong>Why it matters:</strong> Two different moves often transpose into the <em>exact same board</em>. You only solve it <strong>once</strong>, but naive summing counts its 100 leaves twice (and <code>2⁵ = 32×</code> five levels up!). Using <code>max + (other unsolved children)</code> stops fake exponential inflation.
+        </p>
+      </div>
+
+      <div class="card" style="margin:0">
+        <div class="card-hdr"><span>Fix 2 · 1 + ε Threshold Scaling (+25%)</span><span class="badge b-purple">Stops Branch Ping-Pong</span></div>
+        <p style="font-size:0.84rem;margin-bottom:8px;">
+          <strong>What is a threshold?</strong> To avoid jumping back to the root after every move, depth-first search stays inside the cheapest move (<strong>Move A</strong>) until Move A's cost exceeds a cutoff — its <em>threshold</em> — set from the 2nd-cheapest move (<strong>Move B</strong>).
+        </p>
+        <div class="svg-box">
+          <svg viewBox="0 0 400 185" width="400" height="185" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+            <rect x="12" y="12" width="376" height="74" rx="8" fill="rgba(244,63,94,0.10)" stroke="#f43f5e" stroke-width="1.3"/>
+            <text x="24" y="33" fill="#fb7185" font-size="11.2" font-weight="800">Naive cutoff (threshold = Move B + 1 = 102):</text>
+            <text x="24" y="53" fill="#fecdd3" font-size="10.8">Move A (100) expands 2 nodes → hits 102 → unwinds to B!</text>
+            <text x="24" y="71" fill="#fda4af" font-size="10.5">Move B (101) expands 2 nodes → hits 103 → unwinds to A!</text>
+
+            <rect x="12" y="98" width="376" height="74" rx="8" fill="rgba(16,185,129,0.10)" stroke="#10b981" stroke-width="1.3"/>
+            <text x="24" y="119" fill="#34d399" font-size="11.2" font-weight="800">1 + ε cutoff (ε = 0.25 → threshold = 1.25 × 101 = 126):</text>
+            <text x="24" y="139" fill="#d1fae5" font-size="10.8">Move A gets a +25% budget (100 → 126) before switching.</text>
+            <text x="24" y="157" fill="#a7f3d0" font-size="10.5">Stays deep enough to finish &amp; prove subtrees without thrashing!</text>
+          </svg>
+        </div>
+        <p style="font-size:0.82rem;color:var(--muted);margin:8px 0 0;">
+          <strong>Why it matters:</strong> Without the <code>+25%</code> cushion, closely tied moves ping-pong back and forth every 2 expansions, wasting huge time unwinding and re-expanding the same path.
+        </p>
+      </div>
+    </div>
+
+    <!-- Fix 3: Cycle Closure -->
+    <div class="card">
+      <div class="card-hdr">
+        <span>Fix 3 · Sound Cycle Closure (Handling Repetition Draws Without Poisoning the Table)</span>
+        <span class="badge b-amber">Provisional vs Permanent SAFE</span>
+      </div>
+      <div class="svg-box">
+        <svg viewBox="0 0 860 198" width="860" height="198" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+          <defs>
+            <marker id="ac" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#93a4bf"/></marker>
+            <marker id="ay" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#f59e0b"/></marker>
+            <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#10b981"/></marker>
+          </defs>
+          <rect x="12" y="10" width="405" height="178" rx="10" fill="#121826" stroke="#f59e0b" stroke-width="1.4"/>
+          <text x="28" y="33" fill="#fbbf24" font-size="12.5" font-weight="800">Relies on Ancestor Above → STAY PROVISIONAL</text>
+          <circle cx="86" cy="78" r="19" fill="#1e293b" stroke="#f59e0b" stroke-width="2"/><text x="86" y="82" fill="#fef3c7" font-size="11" font-weight="800" text-anchor="middle">A (d=2)</text>
+          <circle cx="204" cy="78" r="19" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="204" y="82" fill="#e0f2fe" font-size="11" font-weight="800" text-anchor="middle">B (d=3)</text>
+          <circle cx="322" cy="78" r="19" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="322" y="82" fill="#e0f2fe" font-size="11" font-weight="800" text-anchor="middle">C (d=4)</text>
+          <line x1="105" y1="78" x2="181" y2="78" stroke="#93a4bf" stroke-width="2" marker-end="url(#ac)"/>
+          <line x1="223" y1="78" x2="299" y2="78" stroke="#93a4bf" stroke-width="2" marker-end="url(#ac)"/>
+          <path d="M322 97 C305 144, 110 144, 90 100" stroke="#f59e0b" stroke-width="2.2" stroke-dasharray="5,4" fill="none" marker-end="url(#ay)"/>
+          <text x="208" y="149" fill="#fbbf24" font-size="11.5" font-weight="700" text-anchor="middle">Loop back to d=2 (&lt; 3, 4) → depends on A surviving!</text>
+          <text x="208" y="172" fill="#93a4bf" font-size="11" text-anchor="middle">Tagged with epoch: auto-invalidated if A is later refuted.</text>
+
+          <rect x="442" y="10" width="405" height="178" rx="10" fill="#121826" stroke="#10b981" stroke-width="1.4"/>
+          <text x="458" y="33" fill="#34d399" font-size="12.5" font-weight="800">Closed at A (d=2) → PROMOTE PERMANENTLY</text>
+          <rect x="476" y="49" width="338" height="84" rx="14" fill="rgba(16,185,129,0.12)" stroke="#10b981" stroke-width="1.8" stroke-dasharray="6,4"/>
+          <circle cx="528" cy="84" r="19" fill="#064e3b" stroke="#10b981" stroke-width="2"/><text x="528" y="88" fill="#d1fae5" font-size="11" font-weight="800" text-anchor="middle">A (d=2)</text>
+          <circle cx="644" cy="84" r="19" fill="#064e3b" stroke="#10b981" stroke-width="2"/><text x="644" y="88" fill="#d1fae5" font-size="11" font-weight="800" text-anchor="middle">B (d=3)</text>
+          <circle cx="760" cy="84" r="19" fill="#064e3b" stroke="#10b981" stroke-width="2"/><text x="760" y="88" fill="#d1fae5" font-size="11" font-weight="800" text-anchor="middle">C (d=4)</text>
+          <line x1="547" y1="84" x2="621" y2="84" stroke="#10b981" stroke-width="2" marker-end="url(#ag)"/>
+          <line x1="663" y1="84" x2="737" y2="84" stroke="#10b981" stroke-width="2" marker-end="url(#ag)"/>
+          <path d="M755 103 C730 128, 558 128, 533 103" stroke="#10b981" stroke-width="2" fill="none" marker-end="url(#ag)"/>
+          <text x="645" y="154" fill="#34d399" font-size="11.5" font-weight="700" text-anchor="middle">Shallowest reliance == 2 (zero external escape!)</text>
+          <text x="645" y="172" fill="#93a4bf" font-size="11" text-anchor="middle">Verify all opponent replies stay inside → mark {A,B,C} SAFE forever.</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Worked Real-Bit TT Header + Cache Line -->
+    <div class="card">
+      <div class="card-hdr">
+        <span>Cache-Line Packing: How Those 11 Spare Upper Bits Turn Into Control Flags</span>
+        <span class="badge b-purple">32 Bytes / Node · 2 Nodes per 64-Byte Cache Line</span>
+      </div>
+      <div class="bit-group">
+        <div class="bit-group-top">
+          <span class="bg-title">Worked Example of Upper Bits (63..53) — An Active, Expanded Defender Node on the Search Stack</span>
+          <span class="bg-range">Zero extra bytes spent on flags!</span>
+        </div>
+        <div class="bits-row" style="padding-top:12px;">
+          <div class="bit-chunk">
+            <div class="bit-cells">
+              <div class="bcell v0-slate"><span class="bi">63</span>0</div>
+              <div class="bcell v0-slate"><span class="bi">62</span>0</div>
+              <div class="bcell v0-slate"><span class="bi">61</span>0</div>
+              <div class="bcell v0-slate"><span class="bi">60</span>0</div>
+              <div class="bcell v0-slate"><span class="bi">59</span>0</div>
+            </div>
+            <div class="chunk-lbl"><strong>Unused</strong>5 spare</div>
+          </div>
+          <div class="bit-chunk">
+            <div class="bit-cells"><div class="bcell v1-green"><span class="bi">58</span>1</div></div>
+            <div class="chunk-lbl"><strong>Used</strong>slot live</div>
+          </div>
+          <div class="bit-chunk">
+            <div class="bit-cells"><div class="bcell v1-red"><span class="bi">57</span>1</div></div>
+            <div class="chunk-lbl"><strong>On Path</strong>cycle flag!</div>
+          </div>
+          <div class="bit-chunk">
+            <div class="bit-cells"><div class="bcell v1-amber"><span class="bi">56</span>1</div></div>
+            <div class="chunk-lbl"><strong>Choice?</strong>has move</div>
+          </div>
+          <div class="bit-chunk">
+            <div class="bit-cells">
+              <div class="bcell v0-purple"><span class="bi">55</span>0</div>
+              <div class="bcell v1-purple"><span class="bi">54</span>1</div>
+            </div>
+            <div class="chunk-lbl"><strong>Status=01</strong>00 Open · 01 Exp<br/>10 Safe · 11 Lost</div>
+          </div>
+          <div class="bit-chunk">
+            <div class="bit-cells"><div class="bcell v1-pink"><span class="bi">53</span>1</div></div>
+            <div class="chunk-lbl"><strong>Defender</strong>1=Holder</div>
+          </div>
+          <div class="bit-chunk" style="flex:1;min-width:170px;">
+            <div style="height:26px;width:100%;border-radius:4px;background:#0c4a6e;border:1px solid #38bdf8;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:0.74rem;font-weight:800;color:#e0f2fe;">
+              Bits 52..0 · 53-Bit Exact Position Key
+            </div>
+            <div class="chunk-lbl" style="max-width:none;"><strong>Bytes 0..7</strong> · Followed by Proof/Disproof (8B) + Choice/Epoch (8B) + Cycle Depths/Pad (8B) = 32B total</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. UPGRADE & OPTIMALITY -->
+  <section id="upgrade">
+    <h2><span class="sec-num">5</span> Weak Draw → Exact Outcome &amp; Honest Optimality</h2>
+    <div class="card">
+      <div class="card-hdr"><span>3-Phase Refinement From "Never Lose" to "Punish Every Blunder"</span></div>
+      <div class="svg-box">
+        <svg viewBox="0 0 860 175" width="860" height="175" xmlns="http://www.w3.org/2000/svg" font-family="Inter, sans-serif">
+          <defs><marker id="au" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker></defs>
+          <rect x="12" y="14" width="256" height="146" rx="10" fill="#121826" stroke="#38bdf8" stroke-width="1.6"/>
+          <text x="140" y="38" fill="#7dd3fc" font-size="13" font-weight="800" text-anchor="middle">1. Dual Blunder Upgrade</text>
+          <text x="28" y="66" fill="#fb7185" font-size="11.5" font-weight="700">• Opponent Blunder:</text>
+          <text x="36" y="84" fill="#fda4af" font-size="11">Prune draw tree; store shared</text>
+          <text x="36" y="99" fill="#fda4af" font-size="11">acyclic forced-mate proof.</text>
+          <text x="28" y="124" fill="#34d399" font-size="11.5" font-weight="700">• True Draw:</text>
+          <text x="36" y="142" fill="#a7f3d0" font-size="11">Store opponent's closed defense</text>
+          <text x="36" y="155" fill="#a7f3d0" font-size="11">(proves zero missed mates!).</text>
+
+          <line x1="268" y1="87" x2="298" y2="87" stroke="#38bdf8" stroke-width="2" marker-end="url(#au)"/>
+
+          <rect x="302" y="14" width="256" height="146" rx="10" fill="#121826" stroke="#a78bfa" stroke-width="1.6"/>
+          <text x="430" y="38" fill="#c4b5fd" font-size="13" font-weight="800" text-anchor="middle">2. Fixed-Point Minimax</text>
+          <text x="318" y="66" fill="#e6edf7" font-size="11.5">Propagate distances upward from</text>
+          <text x="318" y="83" fill="#e6edf7" font-size="11.5">the 6-piece tablebase floor:</text>
+          <text x="318" y="112" fill="#fbbf24" font-size="11.5" font-weight="700">• Zero-Slack Mates (M&lt;n&gt;)</text>
+          <text x="318" y="136" fill="#7dd3fc" font-size="11.5" font-weight="700">• Monotonic Draws (D&lt;n&gt;/D∞)</text>
+          <text x="318" y="153" fill="#93a4bf" font-size="10.5">(countdown can never go up!)</text>
+
+          <line x1="558" y1="87" x2="588" y2="87" stroke="#38bdf8" stroke-width="2" marker-end="url(#au)"/>
+
+          <rect x="592" y="14" width="256" height="146" rx="10" fill="#121826" stroke="#10b981" stroke-width="1.6"/>
+          <text x="720" y="38" fill="#34d399" font-size="13" font-weight="800" text-anchor="middle">3. Independent Audit</text>
+          <text x="608" y="68" fill="#a7f3d0" font-size="11.5">Un-symmetrized verification:</text>
+          <text x="608" y="94" fill="#d1fae5" font-size="11">1. 3-color DFS confirms WIN</text>
+          <text x="620" y="109" fill="#d1fae5" font-size="11">proofs have ZERO cycles.</text>
+          <text x="608" y="131" fill="#d1fae5" font-size="11">2. Both sides have closed DRAW</text>
+          <text x="620" y="146" fill="#d1fae5" font-size="11">defenses + 100% TB Bellman.</text>
+        </svg>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Guarantee</th>
+          <th>7–10 Pieces (Top-Down Proof)</th>
+          <th>2–6 Pieces (Bottom-Up Tablebase)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Game Outcome (W / D / L)</strong></td>
+          <td><span class="badge b-draw">100% GLOBALLY OPTIMAL</span></td>
+          <td><span class="badge b-draw">100% GLOBALLY OPTIMAL</span></td>
+        </tr>
+        <tr>
+          <td><strong>Mate &amp; Draw Distance</strong></td>
+          <td><span class="badge b-amber">EXACT UPPER BOUND</span> — zero-slack for the stored strategy (a faster line could exist on a pruned move)</td>
+          <td><span class="badge b-draw">100% GLOBALLY SHORTEST</span> — every legal move evaluated exhaustively</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer class="footer">
+    <span>4×5 Microchess — Visual Algorithms &amp; Bit-Packing Guide</span>
+    <span>Self-contained HTML · Interactive real-bit examples</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // Symmetry mini-boards
+  function fillSym(id, a, b) {
+    const el = document.getElementById(id);
+    for (let sq = 0; sq < 20; sq++) {
+      const c = document.createElement("div");
+      c.className = "sym-cell" + (sq === a ? " hi-a" : sq === b ? " hi-b" : "");
+      c.textContent = sq === a ? "Us" : sq === b ? "Op" : String(sq);
+      el.appendChild(c);
+    }
+  }
+  fillSym("symOrig", 18, 2); fillSym("symRot", 17, 1);
+  fillSym("symMirA", 16, 5); fillSym("symMirB", 19, 6);
+
+  // Worked 53-bit interactive examples (lowercase = Us / mover, uppercase = Them)
+  const PRESETS = {
+    start: { board: "KNBRP..........prbnk", castleUs: 1, castleThem: 1 },
+    mid:   { board: "K..R..P.....n..p...k", castleUs: 0, castleThem: 0 },
+    end:   { board: ".K.......r....p...k.", castleUs: 0, castleThem: 0 },
+  };
+  const CODE_MAP = { p: 0, n: 1, b: 2, r: 3, P: 4, N: 5, B: 6, R: 7 };
+  const LABEL_MAP = { p: "Us P", n: "Us N", b: "Us B", r: "Us R", P: "Op P", N: "Op N", B: "Op B", R: "Op R", k: "Our K", K: "Op K" };
+
+  function pieceSvg(ch) {
+    const isW = ch === ch.toLowerCase();
+    const fill = isW ? "#f8fafc" : "#141b26";
+    const stroke = isW ? "#1e293b" : "#cbd5e1";
+    const sw = isW ? "1.9" : "1.4";
+    const det = isW ? "#334155" : "#94a3b8";
+    const t = ch.toLowerCase();
+    const sh = {
+      k: `<path d="M22.5 6v6M19.5 9h6" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-2.5-7.5-12-10.5-16-4-3 6 5 10 5 10V37z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><path d="M11.5 30c5.5-3 15.5-3 21 0M11.5 33.5c5.5-3 15.5-3 21 0" fill="none" stroke="${det}" stroke-width="1.3"/>`,
+      r: `<path d="M9 39h27v-3H9v3zM12 36v-4h21v4H12zM11 14V9h4v2h5V9h5v2h5V9h4v5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><path d="M34 14l-3 3H14l-3-3" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><path d="M31 17v12.5H14V17" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><path d="M31 29.5l1.5 2.5h-20l1.5-2.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`,
+      b: `<path d="M9 36c3.4-1 10.1.4 13.5-2 3.4 2.4 10.1 1 13.5 2 0 0 1.6.5 3 2-.7 1-1.6 1-3 .5-3.4-1-10.1.5-13.5-1-3.4 1.5-10.1 0-13.5 1-1.4.5-2.3.5-3-.5 1.3-1.5 3-2 3-2z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><path d="M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="22.5" cy="8" r="2.7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
+      n: `<path d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><path d="M24 18c.4 2.9-5.6 7.4-8 9-3 2-2.8 4.3-5 4-1-.9 1.4-3 0-3-1 0 .2 1.2-1 2-1 0-4 1-4-4 0-2 6-12 6-12s1.9-1.9 2-3.5c-.7-1-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.8-2 2.5-3c1 0 1 3 1 3" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="15" cy="15.5" r="1.2" fill="${det}"/>`,
+      p: `<path d="M22.5 9c-2.2 0-4 1.8-4 4 0 .9.3 1.7.8 2.4-2 1.1-3.3 3.2-3.3 5.6 0 2 .9 3.8 2.4 5-3 1.1-7.4 5.6-7.4 13.5h23c0-7.9-4.4-12.4-7.4-13.5 1.5-1.2 2.4-3 2.4-5 0-2.4-1.3-4.5-3.3-5.6.5-.7.8-1.5.8-2.4 0-2.2-1.8-4-4-4z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>`,
+    };
+    return `<svg class="ex-piece" viewBox="0 0 45 45" aria-hidden="true">${sh[t] || ""}</svg>`;
+  }
+
+  let curPreset = "start";
+  let castleUs = 1, castleThem = 1;
+
+  function render53Bit() {
+    const b = PRESETS[curPreset].board;
+    const occSqs = [];
+    for (let sq = 0; sq < 20; sq++) if (b[sq] !== ".") occSqs.push(sq);
+    const n = occSqs.length;
+    const occIdxOf = new Map(occSqs.map((sq, i) => [sq, i]));
+    const wk = occIdxOf.get(b.indexOf("k"));
+    const bk = occIdxOf.get(b.indexOf("K"));
+    const bkAdj = bk - (bk > wk ? 1 : 0);
+    const pairRank = wk * (n - 1) + bkAdj;
+
+    // 1. Visual 4x5 board with crisp SVG chess pieces
+    const elB = document.getElementById("exBoard");
+    elB.innerHTML = "";
+    for (let sq = 0; sq < 20; sq++) {
+      const r = Math.floor(sq / 4), c = sq % 4, ch = b[sq];
+      const cell = document.createElement("div");
+      cell.className = `ex-sq ${(r + c) % 2 === 0 ? "light" : "dark"}`;
+      const idx = occIdxOf.get(sq);
+      const isK = ch === "k" || ch === "K";
+      cell.innerHTML = `
+        <span class="sq-n">${sq}</span>
+        ${ch !== "." ? pieceSvg(ch) : ""}
+        ${idx !== undefined ? `<span class="occ-idx${isK ? " is-k" : ""}">#${idx}</span>` : ""}
+      `;
+      elB.appendChild(cell);
+    }
+
+    // Collect non-king pieces in occupied-square order
+    const nonKings = [];
+    for (const sq of occSqs) {
+      const ch = b[sq];
+      if (ch !== "k" && ch !== "K") nonKings.push({ sq, idx: occIdxOf.get(sq), ch, code: CODE_MAP[ch] });
+    }
+
+    // Compute exact 53-bit BigInt hex value
+    let key53 = 0n;
+    for (let sq = 0; sq < 20; sq++) if (b[sq] !== ".") key53 |= (1n << BigInt(sq));
+    key53 |= (BigInt(pairRank) << 20n);
+    nonKings.forEach((it, s) => { key53 |= (BigInt(it.code) << BigInt(27 + 3 * s)); });
+    key53 |= (BigInt(castleUs) << 51n) | (BigInt(castleThem) << 52n);
+    document.getElementById("hexOut").textContent = "0x" + key53.toString(16).toUpperCase().padStart(14, "0");
+
+    // 2. ONE SINGLE UNBROKEN 53-BIT LINE (52..51 | 50..27 | 26..20 | 19..0)
+    const elRow = document.getElementById("full53Row");
+    const elHov = document.getElementById("full53Hover");
+    elRow.innerHTML = "";
+
+    function makeSection(color, labelHtml, bitsSpec) {
+      const sec = document.createElement("div");
+      sec.className = "f53-sec";
+      const brow = document.createElement("div");
+      brow.className = "f53-bits";
+      for (const spec of bitsSpec) {
+        const d = document.createElement("div");
+        d.className = `b53 ${spec.cls}${spec.gapR ? " gap-r" : ""}${spec.onClick ? " toggle" : ""}`;
+        d.innerHTML = `<span class="bi">${spec.bit}</span>${spec.val}`;
+        d.addEventListener("mouseenter", () => { elHov.innerHTML = spec.tip; });
+        if (spec.onClick) d.addEventListener("click", spec.onClick);
+        brow.appendChild(d);
+      }
+      const br = document.createElement("div");
+      br.className = "f53-bracket";
+      br.style.color = color;
+      br.innerHTML = labelHtml;
+      sec.appendChild(brow);
+      sec.appendChild(br);
+      elRow.appendChild(sec);
+    }
+
+    // Section A: Castling (52..51)
+    makeSection("#fbbf24", "Castle<br/>52..51 (2b)", [
+      {
+        bit: 52, val: castleThem, cls: castleThem ? "v1-amber" : "v0-amber",
+        tip: `<strong>Bit 52 = ${castleThem}</strong> · Opponent castling right (${castleThem ? "allowed" : "lost"}) — <em>click to toggle</em>`,
+        onClick: () => { castleThem ^= 1; render53Bit(); }
+      },
+      {
+        bit: 51, val: castleUs, cls: castleUs ? "v1-amber" : "v0-amber",
+        tip: `<strong>Bit 51 = ${castleUs}</strong> · Mover (Us) castling right (${castleUs ? "allowed" : "lost"}) — <em>click to toggle</em>`,
+        onClick: () => { castleUs ^= 1; render53Bit(); }
+      },
+    ]);
+
+    // Section B: Non-King Piece Tags (50..27 = 8 x 3b)
+    const pieceBits = [];
+    for (let slot = 7; slot >= 0; slot--) {
+      const item = nonKings[slot];
+      const code = item ? item.code : 0;
+      const base = 27 + slot * 3;
+      for (let bit = 2; bit >= 0; bit--) {
+        const v = (code >> bit) & 1;
+        const cls = !item ? "v0-slate" : (v ? "v1-purple" : "v0-purple");
+        const tip = item
+          ? `<strong>Bits ${base+2}..${base} = ${code.toString(2).padStart(3,"0")}₂ (${code})</strong> → Non-king slot ${slot}: <strong>${LABEL_MAP[item.ch]}</strong> at occupied #${item.idx} (sq ${item.sq})`
+          : `<strong>Bits ${base+2}..${base} = 000₂</strong> → Unused non-king slot ${slot} (only ${nonKings.length} non-king pieces on board)`;
+        pieceBits.push({ bit: base + bit, val: v, cls, gapR: (bit === 0 && slot > 0), tip });
+      }
+    }
+    makeSection("#c4b5fd", `Non-King Pieces (8 × 3b) · 50..27 (${nonKings.length} active)`, pieceBits);
+
+    // Section C: Ordered King-Pair Rank (26..20 = 7b)
+    const kingBits = [];
+    for (let bit = 6; bit >= 0; bit--) {
+      const v = (pairRank >> bit) & 1;
+      kingBits.push({
+        bit: 20 + bit, val: v, cls: v ? "v1-green" : "v0-green",
+        tip: `<strong>Bits 26..20 = ${pairRank.toString(2).padStart(7,"0")}₂ (${pairRank})</strong> → Ordered King-Pair Rank: Our K = #${wk}, Their K = #${bk} → ${wk}×(${n}-1)+${bkAdj} = ${pairRank}`
+      });
+    }
+    makeSection("#34d399", `King Rank = ${pairRank}<br/>26..20 (7b)`, kingBits);
+
+    // Section D: 20-Square Occupancy Mask (19..0 = 20b)
+    const occBits = [];
+    for (let sq = 19; sq >= 0; sq--) {
+      const v = b[sq] !== "." ? 1 : 0;
+      const ch = b[sq];
+      occBits.push({
+        bit: sq, val: v, cls: v ? "v1-cyan" : "v0-cyan",
+        gapR: (sq % 4 === 0 && sq > 0),
+        tip: v
+          ? `<strong>Bit ${sq} = 1</strong> → Square ${sq} is OCCUPIED by <strong>${LABEL_MAP[ch]}</strong> (occupied index #${occIdxOf.get(sq)})`
+          : `<strong>Bit ${sq} = 0</strong> → Square ${sq} is EMPTY`
+      });
+    }
+    makeSection("#7dd3fc", `20-Square Occupancy Mask (${n} ones) · 19..0 (20b)`, occBits);
+
+    // 3. Occupied-square strip + Ordered King-Pair Rank formula
+    const elStrip = document.getElementById("occStrip");
+    elStrip.innerHTML = occSqs.map((sq, i) => {
+      const ch = b[sq];
+      const cls = ch === "k" ? "k-us" : ch === "K" ? "k-them" : "";
+      return `<div class="occ-pill ${cls}"><span class="op-i">#${i} (sq ${sq})</span><strong>${LABEL_MAP[ch]}</strong></div>`;
+    }).join("");
+
+    document.getElementById("kingFormula").innerHTML =
+      `Our King = <strong>#${wk}</strong> (out of ${n}), Their King = <strong>#${bk}</strong> → skip Our King → adjusted slot = ${bk}${bk > wk ? " − 1 = " + bkAdj : ""}<br/>` +
+      `Rank = <strong>${wk} × (${n}−1) + ${bkAdj} = ${pairRank}</strong> = <code>${pairRank.toString(2).padStart(7,"0")}₂</code>  <span style="color:#6ee7b7">(max ${n*(n-1)-1} &lt; 128 → always fits in 7 bits!)</span>`;
+
+    // 4. Non-king piece tags legend
+    document.getElementById("pieceLegend").innerHTML = nonKings.map((it, s) =>
+      `<div class="occ-pill"><span class="op-i">bits ${27+3*s+2}..${27+3*s}</span><strong>${it.code.toString(2).padStart(3,"0")} = ${LABEL_MAP[it.ch]}</strong><span class="op-i">#${it.idx} (sq ${it.sq})</span></div>`
+    ).join("");
+  }
+
+  document.querySelectorAll(".preset-btn").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll(".preset-btn").forEach((x) => x.classList.remove("active"));
+      btn.classList.add("active");
+      curPreset = btn.dataset.preset;
+      castleUs = PRESETS[curPreset].castleUs;
+      castleThem = PRESETS[curPreset].castleThem;
+      render53Bit();
+    };
+  });
+  render53Bit();
+
+  // --- Worked Popcount Rank Visualizer (16-bit example) ---
+  const POP_WORD = [0,1,0,0,1,0,1,0,0,0,1,0,0,1,0,0]; // index 0..15 (LSB -> MSB)
+  let popTarget = 10; // a '1' bit
+  function renderPop() {
+    const el = document.getElementById("popBits");
+    el.innerHTML = "";
+    let below = 0;
+    for (let i = 0; i < popTarget; i++) below += POP_WORD[i];
+
+    for (let i = 15; i >= 0; i--) {
+      const v = POP_WORD[i];
+      const isTgt = i === popTarget;
+      const isBelow1 = i < popTarget && v === 1;
+      let cls = v ? "v1-purple" : "v0-slate";
+      if (isTgt) cls = "v1-green";
+      else if (isBelow1) cls = "v1-cyan";
+      const d = document.createElement("div");
+      d.className = `bcell ${cls}${v ? " toggle" : ""}`;
+      d.title = v ? `Click to inspect bit ${i}` : `Bit ${i} = 0 (not a draw)`;
+      d.innerHTML = `<span class="bi">${i}</span>${v}`;
+      if (v) d.onclick = () => { popTarget = i; renderPop(); };
+      el.appendChild(d);
+    }
+    document.getElementById("popFormula").innerHTML =
+      `Target <span style="color:#34d399"><strong>bit ${popTarget}</strong></span> = 1 (it's a DRAW!) · ` +
+      `<span style="color:#7dd3fc"><strong>${below}</strong></span> ones strictly below bit ${popTarget} (counted in 1 CPU <code>popcount</code> instruction)<br/>` +
+      `Dense Index = <strong>100 (prior blocks) + ${below} = ${100 + below}</strong> → read <code>D_min[${100+below}]</code> &amp; <code>D_max[${100+below}]</code> directly!`;
+  }
+  renderPop();
+})();
+</script>
+</body>
+</html>
