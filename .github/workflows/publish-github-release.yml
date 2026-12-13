@@ -1,0 +1,82 @@
+name: Publish Tablebases to GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "GitHub Release tag"
+        required: true
+        default: "tb6-v1"
+      source:
+        description: "Where to get the tablebases ('huggingface' = ~15s copy, 'build' = ~25m build from scratch)"
+        type: choice
+        options:
+          - huggingface
+          - build
+        default: huggingface
+      hf_dataset:
+        description: "Hugging Face dataset (used when source=huggingface)"
+        required: false
+        default: "NyanDoggo/Microchess-Tablebase"
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch pre-built tablebases from Hugging Face
+        if: ${{ inputs.source == 'huggingface' }}
+        env:
+          HF_DATASET: ${{ inputs.hf_dataset }}
+        run: |
+          mkdir -p /tmp/release_assets
+          BASE="https://huggingface.co/datasets/${HF_DATASET}/resolve/main"
+          curl -fL --retry 3 -o /tmp/release_assets/microchess_tb6.bin.gz  "${BASE}/microchess_tb6.bin.gz"
+          curl -fL --retry 3 -o /tmp/release_assets/microchess_dtd6.bin.gz "${BASE}/microchess_dtd6.bin.gz"
+          (cd /tmp/release_assets && sha256sum microchess_tb6.bin.gz microchess_dtd6.bin.gz > SHA256SUMS.txt)
+          ls -lh /tmp/release_assets
+
+      - name: Build & verify tablebases from scratch
+        if: ${{ inputs.source == 'build' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pigz
+          g++ -O3 -std=c++20 -pthread solver/tb_gen.cpp -o /tmp/tb_gen
+          g++ -O3 -std=c++20 -pthread solver/dtd_gen.cpp -o /tmp/dtd_gen
+
+          THREADS=$(nproc)
+          mkdir -p /tmp/tb /tmp/release_assets
+          /tmp/tb_gen --max-men 6 --threads "$THREADS" --out /tmp/tb/microchess_tb6.bin
+          /tmp/dtd_gen --tb /tmp/tb/microchess_tb6.bin --out /tmp/tb/microchess_dtd6.bin --max-men 6 --threads "$THREADS"
+
+          pigz -c -6 /tmp/tb/microchess_tb6.bin  > /tmp/release_assets/microchess_tb6.bin.gz
+          pigz -c -6 /tmp/tb/microchess_dtd6.bin > /tmp/release_assets/microchess_dtd6.bin.gz
+          (cd /tmp/release_assets && sha256sum microchess_tb6.bin.gz microchess_dtd6.bin.gz > SHA256SUMS.txt)
+          ls -lh /tmp/release_assets
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              /tmp/release_assets/microchess_tb6.bin.gz \
+              /tmp/release_assets/microchess_dtd6.bin.gz \
+              /tmp/release_assets/SHA256SUMS.txt \
+              --clobber
+          else
+            gh release create "$TAG" \
+              /tmp/release_assets/microchess_tb6.bin.gz \
+              /tmp/release_assets/microchess_dtd6.bin.gz \
+              /tmp/release_assets/SHA256SUMS.txt \
+              --title "6-Piece Microchess Tablebases (${TAG})" \
+              --notes 'Bellman-verified 6-piece retrograde tablebases for 4x5 Microchess (`microchess_tb6.bin.gz` and `microchess_dtd6.bin.gz`).'
+          fi
