@@ -14,7 +14,7 @@ COPY web/server.py web/start_render.sh /app/web/
 COPY web/static /app/web/static
 COPY exact_proofs /app/exact_proofs
 COPY tb /app/tb
-RUN chmod +x /app/web/oracle /app/web/start_render.sh
+RUN chmod +x /app/web/oracle /app/web/start_render.sh && chmod 777 /app/tb
 
 ENV PORT=8080
 ENV TB_DIR=/app/tb

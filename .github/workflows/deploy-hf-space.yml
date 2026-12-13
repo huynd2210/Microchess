@@ -1,0 +1,98 @@
+name: Deploy Web UI to Hugging Face Spaces
+
+on:
+  workflow_dispatch:
+    inputs:
+      hf_space:
+        description: "Target Hugging Face Space repo"
+        required: true
+        default: "NyanDoggo/Microchess"
+      tb_dataset:
+        description: "Hugging Face dataset hosting TB6 + DTD6"
+        required: true
+        default: "NyanDoggo/Microchess-Tablebase"
+
+jobs:
+  deploy-space:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install huggingface_hub
+        run: python3 -m pip install -q --upgrade huggingface_hub
+
+      - name: Stage Space files (Docker SDK, full-RAM mode)
+        env:
+          TB_DATASET: ${{ inputs.tb_dataset }}
+        run: |
+          rm -rf /tmp/hf_space
+          mkdir -p /tmp/hf_space/solver /tmp/hf_space/web /tmp/hf_space/tb
+
+          cp solver/game.hpp solver/tb_lookup.hpp /tmp/hf_space/solver/
+          cp web/oracle.cpp web/server.py web/start_render.sh /tmp/hf_space/web/
+          cp -r web/static /tmp/hf_space/web/static
+          cp -r exact_proofs /tmp/hf_space/exact_proofs
+          cp tb/README.md /tmp/hf_space/tb/README.md
+
+          # Use full RAM (16 GB free on HF Spaces) and point to the HF dataset
+          sed -e 's/ENV ORACLE_LOW_RAM=1/ENV ORACLE_LOW_RAM=0/' \
+              -e "/ENV ORACLE_LOW_RAM=0/a ENV TB_BASE_URL=https://huggingface.co/datasets/${TB_DATASET}/resolve/main" \
+              Dockerfile > /tmp/hf_space/Dockerfile
+
+          cat <<'README_EOF' > /tmp/hf_space/README.md
+          ---
+          title: 4x5 Microchess — Exact Proof
+          emoji: ♟️
+          colorFrom: blue
+          colorTo: indigo
+          sdk: docker
+          app_port: 8080
+          short_description: Play 4x5 Microchess against a 100% solved oracle
+          ---
+
+          # 4×5 Microchess — Exact Proof
+
+          Play 4×5 Microchess against a mathematically solved oracle backed by exact 6-piece retrograde tablebases and an exact proof tree.
+
+          - **Source & proof:** [GitHub](https://github.com/huynd2210/Microchess)
+          - **Tablebases:** [Hugging Face Dataset](https://huggingface.co/datasets/NyanDoggo/Microchess-Tablebase)
+          README_EOF
+
+          # Strip leading indentation from the heredoc
+          sed -i 's/^          //' /tmp/hf_space/README.md
+          ls -la /tmp/hf_space
+
+      - name: Create & push Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ inputs.hf_space }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+
+          token = os.environ.get("HF_TOKEN")
+          if not token:
+              raise SystemExit("ERROR: HF_TOKEN secret is not set in GitHub repository settings.")
+
+          api = HfApi(token=token)
+          repo_id = os.environ["HF_SPACE"]
+
+          api.create_repo(
+              repo_id=repo_id,
+              repo_type="space",
+              space_sdk="docker",
+              exist_ok=True,
+          )
+          api.upload_folder(
+              folder_path="/tmp/hf_space",
+              repo_id=repo_id,
+              repo_type="space",
+              commit_message="Deploy 4x5 Microchess Exact-Proof Web UI (Docker, full-RAM mode)",
+              delete_patterns=["*"],
+          )
+          print(f"Successfully deployed Space: https://huggingface.co/spaces/{repo_id}")
+          EOF
