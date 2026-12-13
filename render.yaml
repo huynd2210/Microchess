@@ -3,7 +3,7 @@ services:
     name: glimme-4x5-microchess
     runtime: docker
     dockerfilePath: ./Dockerfile
-    plan: free # ORACLE_LOW_RAM=1 uses ~25 MB RAM via direct pread(); TB6+DTD6 fetched on startup from Hugging Face
+    plan: free # ORACLE_LOW_RAM=1 uses ~25 MB RAM via direct pread(); TB6+DTD6 fetched on startup
     healthCheckPath: /healthz
     envVars:
       - key: TB_DIR
@@ -11,4 +11,6 @@ services:
       - key: ORACLE_LOW_RAM
         value: "1"
       - key: TB_BASE_URL
+        value: https://github.com/huynd2210/Microchess/releases/download/tb6-v1
+      - key: TB_FALLBACK_URL
         value: https://huggingface.co/datasets/NyanDoggo/Microchess-Tablebase/resolve/main

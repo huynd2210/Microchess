@@ -1,30 +1,25 @@
-# Tablebase Directory (`tb/`)
+# 6-Piece Tablebases (`tb/`)
 
-This folder holds the two deterministically-generated, 100% exhaustively Bellman-verified ≤6-piece tablebases:
+Prebuilt tablebases for every legal 2-to-6 piece position in 4×5 Microchess. Because GitHub does not allow regular commits over 100 MB, the files are hosted on **GitHub Releases** and mirrored on **Hugging Face**.
 
-- `microchess_tb6.bin` (**898.95 MiB**): exact WDL + exact DTM (`M<n>`) for all **578,863,952** legal canonical `2..6`-piece positions (`castle == 0`).
-- `microchess_dtd6.bin` (**521.43 MiB**): rank-indexed exact minimax Distance-to-Terminal-Draw `(dtd_ai, dtd_hu)` (`D<n>` / `D∞`) for all **185,008,986** `TB_DRAW` states.
+| File | Compressed | Uncompressed | What it stores |
+| --- | --- | --- | --- |
+| `microchess_tb6.bin.gz` | 235.6 MB | 899 MB | Exact Win / Draw / Loss and shortest mate (`M<n>`) |
+| `microchess_dtd6.bin.gz` | 204.6 MB | 521 MB | Exact draw distances (`D<n>` / `D∞`) for drawn positions |
 
-Both files are hosted (gzip-compressed, `445 MiB` total) on Hugging Face:
-- **Dataset**: [https://huggingface.co/datasets/NyanDoggo/Microchess-Tablebase](https://huggingface.co/datasets/NyanDoggo/Microchess-Tablebase)
-- `microchess_tb6.bin.gz` (`233.57 MiB` → `898.95 MiB` uncompressed)
-- `microchess_dtd6.bin.gz` (`211.53 MiB` → `521.43 MiB` uncompressed)
+## Download
 
-## Download Prebuilt Tablebases
+- **GitHub Releases (Primary):** [tb6-v1](https://github.com/huynd2210/Microchess/releases/tag/tb6-v1)
+- **Hugging Face (Mirror):** [NyanDoggo/Microchess-Tablebase](https://huggingface.co/datasets/NyanDoggo/Microchess-Tablebase)
 
 ```bash
-curl -fL -o tb/microchess_tb6.bin.gz  https://huggingface.co/datasets/NyanDoggo/Microchess-Tablebase/resolve/main/microchess_tb6.bin.gz  && gunzip -f tb/microchess_tb6.bin.gz
-curl -fL -o tb/microchess_dtd6.bin.gz https://huggingface.co/datasets/NyanDoggo/Microchess-Tablebase/resolve/main/microchess_dtd6.bin.gz && gunzip -f tb/microchess_dtd6.bin.gz
+curl -fL -o tb/microchess_tb6.bin.gz  https://github.com/huynd2210/Microchess/releases/download/tb6-v1/microchess_tb6.bin.gz  && gunzip -f tb/microchess_tb6.bin.gz
+curl -fL -o tb/microchess_dtd6.bin.gz https://github.com/huynd2210/Microchess/releases/download/tb6-v1/microchess_dtd6.bin.gz && gunzip -f tb/microchess_dtd6.bin.gz
 ```
 
-## Regenerate Locally (~10 min on 8 cores)
+## Rebuild Locally (~10 min on 8 cores)
 
 ```powershell
-# From the repository root:
 .\solver\tb_gen.exe  --max-men 6 --threads 8 --out tb\microchess_tb6.bin
 .\solver\dtd_gen.exe --tb tb\microchess_tb6.bin --out tb\microchess_dtd6.bin --max-men 6 --threads 8
 ```
-
-## Hosting for Render (`TB_BASE_URL`)
-
-Upload `microchess_tb6.bin` and `microchess_dtd6.bin` (or gzip-compressed `.gz` versions) to Cloudflare R2, S3, Hugging Face Hub, or GitHub Releases, then set `TB_BASE_URL` in Render. `web/start_render.sh` downloads them once onto `/data/tb` (2 GB Render disk).
