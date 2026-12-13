@@ -3,7 +3,7 @@ FROM gcc:13-bookworm AS builder
 WORKDIR /build
 COPY solver/game.hpp solver/tb_lookup.hpp ./solver/
 COPY web/oracle.cpp ./web/
-RUN g++ -O3 -std=c++20 -Wall -Wextra -o /build/oracle /build/web/oracle.cpp
+RUN g++ -O3 -std=c++20 -static-libstdc++ -static-libgcc -Wall -Wextra -o /build/oracle /build/web/oracle.cpp
 
 FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends curl gzip && rm -rf /var/lib/apt/lists/*

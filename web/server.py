@@ -92,7 +92,8 @@ class OracleClient:
             self._proc.stdin.flush()
             resp = self._proc.stdout.readline()
             if not resp:
-                raise RuntimeError("Oracle process exited unexpectedly")
+                rc = self._proc.poll()
+                raise RuntimeError(f"Oracle process exited unexpectedly (code={rc})")
             return json.loads(resp)
 
     def close(self) -> None:
