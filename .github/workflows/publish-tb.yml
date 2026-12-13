@@ -1,0 +1,76 @@
+name: Build & Publish Tablebases to Hugging Face
+
+on:
+  workflow_dispatch:
+    inputs:
+      hf_repo:
+        description: "Target Hugging Face dataset repo"
+        required: true
+        default: "NyanDoggo/Microchess-Tablebase"
+      upload_exact_proofs:
+        description: "Also mirror exact_proofs/ into the HF dataset"
+        type: boolean
+        default: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pigz
+          python3 -m pip install -q --upgrade huggingface_hub
+
+      - name: Compile tb_gen and dtd_gen
+        run: |
+          g++ -O3 -std=c++20 -pthread solver/tb_gen.cpp -o /tmp/tb_gen
+          g++ -O3 -std=c++20 -pthread solver/dtd_gen.cpp -o /tmp/dtd_gen
+
+      - name: Generate & verify 6-piece tablebases (TB6 + DTD6)
+        run: |
+          THREADS=$(nproc)
+          echo "Using $THREADS CPU threads"
+          mkdir -p /tmp/tb
+          /tmp/tb_gen --max-men 6 --threads "$THREADS" --out /tmp/tb/microchess_tb6.bin
+          /tmp/dtd_gen --tb /tmp/tb/microchess_tb6.bin --out /tmp/tb/microchess_dtd6.bin --max-men 6 --threads "$THREADS"
+
+      - name: Compress and stage files for Hugging Face
+        run: |
+          mkdir -p /tmp/hf_stage
+          pigz -c -6 /tmp/tb/microchess_tb6.bin  > /tmp/hf_stage/microchess_tb6.bin.gz
+          pigz -c -6 /tmp/tb/microchess_dtd6.bin > /tmp/hf_stage/microchess_dtd6.bin.gz
+          if [ "${{ inputs.upload_exact_proofs }}" = "true" ]; then
+            cp -r exact_proofs /tmp/hf_stage/exact_proofs
+          fi
+          (cd /tmp/hf_stage && find . -type f ! -name 'SHA256SUMS.txt' | sort | sed 's|^\./||' | xargs sha256sum > SHA256SUMS.txt)
+          ls -lh /tmp/hf_stage
+
+      - name: Upload to Hugging Face dataset
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO: ${{ inputs.hf_repo }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+
+          token = os.environ.get("HF_TOKEN")
+          if not token:
+              raise SystemExit("ERROR: HF_TOKEN secret is not set in GitHub repository settings.")
+
+          api = HfApi(token=token)
+          repo_id = os.environ["HF_REPO"]
+          api.upload_folder(
+              folder_path="/tmp/hf_stage",
+              repo_id=repo_id,
+              repo_type="dataset",
+              commit_message="Upload verified 6-piece Microchess tablebases (TB6 + DTD6)",
+          )
+          print(f"Successfully published to https://huggingface.co/datasets/{repo_id}")
+          EOF
